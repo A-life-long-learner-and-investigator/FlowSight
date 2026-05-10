@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlowSight — Live Patient Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #F0F4F8;
+  --surface:   #FFFFFF;
+  --surface-2: #F7F9FC;
+  --surface-3: #EEF2F7;
+  --border:    #E2E8F0;
+  --border-2:  #CBD5E1;
+  --ink:       #0F172A;
+  --ink-2:     #475569;
+  --ink-3:     #94A3B8;
+  --teal:       #0D9488;
+  --teal-light: #CCFBF1;
+  --amber:       #D97706;
+  --amber-light: #FEF3C7;
+  --rose:        #E11D48;
+  --rose-light:  #FFE4E6;
+  --blue:        #2563EB;
+  --blue-light:  #DBEAFE;
+  --sans: 'Plus Jakarta Sans', sans-serif;
+  --mono: 'DM Mono', monospace;
+  --sh-sm: 0 1px 3px rgba(15,23,42,0.06),0 1px 2px rgba(15,23,42,0.04);
+  --sh-md: 0 4px 12px rgba(15,23,42,0.08),0 2px 4px rgba(15,23,42,0.04);
+}
+
+body { font-family:var(--sans); background:var(--bg); color:var(--ink); min-height:100vh; display:flex; flex-direction:column; }
+
+/* TOPBAR */
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:0 24px; height:60px; background:var(--surface); border-bottom:1px solid var(--border); flex-shrink:0; box-shadow:var(--sh-sm); position:relative; z-index:10; }
+
+.logo { display:flex; align-items:center; gap:10px; }
+.logo-mark { width:36px; height:36px; background:linear-gradient(135deg,#0D9488,#0891B2); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.logo-name { font-size:16px; font-weight:700; color:var(--ink); letter-spacing:-0.02em; }
+.logo-sub  { font-size:10px; color:var(--ink-3); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase; margin-top:1px; }
+
+.live-pill { display:flex; align-items:center; gap:6px; background:#DCFCE7; border:1px solid #BBF7D0; border-radius:20px; padding:4px 11px; font-size:11px; font-weight:600; color:#15803D; font-family:var(--mono); }
+.live-dot  { width:6px; height:6px; border-radius:50%; background:#16A34A; animation:blink 1.4s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+.clock     { font-family:var(--mono); font-size:20px; font-weight:500; color:var(--ink); letter-spacing:.04em; line-height:1; }
+.datestr   { font-family:var(--mono); font-size:10px; color:var(--ink-3); margin-top:2px; text-align:center; }
+
+.hosp-chip { display:flex; align-items:center; gap:6px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:12px; color:var(--ink-2); font-weight:500; }
+
+.view-toggle { display:flex; background:var(--surface-3); border:1px solid var(--border); border-radius:8px; padding:3px; gap:2px; }
+.vtab { padding:5px 14px; font-size:12px; font-weight:500; color:var(--ink-3); cursor:pointer; background:transparent; border:none; border-radius:6px; font-family:var(--sans); transition:all .15s; }
+.vtab.active { background:var(--surface); color:var(--ink); box-shadow:var(--sh-sm); }
+.vtab:hover:not(.active) { color:var(--ink-2); }
+
+/* SUMMARY STRIP */
+.strip { display:grid; grid-template-columns:repeat(5,1fr); background:var(--surface); border-bottom:1px solid var(--border); flex-shrink:0; }
+.stat { padding:16px 20px; border-right:1px solid var(--border); position:relative; overflow:hidden; }
+.stat:last-child { border-right:none; }
+.stat-lbl { font-size:11px; font-weight:600; color:var(--ink-3); text-transform:uppercase; letter-spacing:.07em; margin-bottom:6px; }
+.stat-val { font-size:28px; font-weight:700; color:var(--ink); line-height:1; letter-spacing:-.02em; }
+.stat-unit { font-size:13px; font-weight:400; color:var(--ink-3); margin-left:2px; }
+.stat-d { font-size:11px; font-weight:500; margin-top:5px; }
+.d-bad  { color:var(--rose); }
+.d-good { color:var(--teal); }
+.d-neu  { color:var(--ink-3); }
+.stat-bar { position:absolute; bottom:0; left:0; right:0; height:3px; }
+
+/* LAYOUT */
+.main { display:flex; flex:1; min-height:0; overflow:hidden; }
+.page { display:none; flex:1; flex-direction:column; overflow:hidden; }
+.page.active { display:flex; }
+
+.flowmap-wrap { display:flex; flex-direction:column; flex:1; overflow:hidden; }
+.flowmap-grid { display:grid; grid-template-columns:1fr 300px; flex:1; min-height:0; overflow:hidden; }
+
+/* FLOW COL */
+.flow-col { display:flex; flex-direction:column; border-right:1px solid var(--border); overflow:hidden; }
+.col-head { padding:13px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:var(--surface); flex-shrink:0; }
+.col-title { font-size:12px; font-weight:600; color:var(--ink-2); text-transform:uppercase; letter-spacing:.07em; }
+.flow-body { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; background:var(--bg); }
+
+.legend { display:flex; gap:12px; align-items:center; }
+.leg-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--ink-3); font-weight:500; }
+.leg-dot { width:7px; height:7px; border-radius:50%; }
+
+.sim-btn { padding:5px 12px; font-size:11px; font-weight:600; font-family:var(--sans); color:var(--teal); background:var(--teal-light); border:1px solid rgba(13,148,136,.25); border-radius:7px; cursor:pointer; transition:all .15s; }
+.sim-btn:hover { background:rgba(13,148,136,.2); }
+
+/* STATION CARD */
+.scard { background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; box-shadow:var(--sh-sm); transition:box-shadow .2s,border-color .2s; }
+.scard:hover { box-shadow:var(--sh-md); }
+.scard.warn { border-color:#FCD34D; }
+.scard.crit { border-color:#FCA5A5; }
+
+.shead { display:flex; align-items:center; padding:12px 16px; gap:12px; border-bottom:1px solid var(--border); }
+.sicon { width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+.sname { font-size:14px; font-weight:600; color:var(--ink); flex:1; }
+.scnt  { font-size:22px; font-weight:700; line-height:1; letter-spacing:-.02em; }
+.slbl  { font-size:10px; color:var(--ink-3); font-weight:500; text-align:right; }
+.avg-chip { padding:3px 10px; border-radius:20px; font-size:11px; font-weight:600; font-family:var(--mono); border:1px solid transparent; }
+
+.qrow { padding:12px 16px; display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; min-height:52px; }
+.tok-wrap { display:flex; flex-direction:column; align-items:center; gap:3px; }
+.tok { width:30px; height:30px; border-radius:50%; border:1.5px solid; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:9px; font-weight:500; cursor:pointer; transition:transform .15s,box-shadow .15s; }
+.tok:hover { transform:scale(1.2); box-shadow:var(--sh-md); position:relative; z-index:1; }
+.tok.ok   { background:var(--teal-light);  border-color:rgba(13,148,136,.4);  color:var(--teal); }
+.tok.warn { background:var(--amber-light); border-color:rgba(217,119,6,.4);   color:var(--amber); }
+.tok.crit { background:var(--rose-light);  border-color:rgba(225,29,72,.4);   color:var(--rose); }
+.tok-wait { font-size:9px; color:var(--ink-3); font-family:var(--mono); }
+.ovflow   { padding:5px 10px; border-radius:20px; border:1.5px dashed var(--border-2); font-size:11px; color:var(--ink-3); font-family:var(--mono); align-self:center; }
+.empty    { font-size:12px; color:var(--ink-3); font-style:italic; }
+
+.spark-row { padding:8px 16px 12px; display:flex; align-items:center; gap:10px; border-top:1px solid var(--border); background:var(--surface-2); }
+.spark-lbl { font-size:10px; color:var(--ink-3); font-weight:600; text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
+canvas.sp  { height:24px; flex:1; }
+.spark-tgt { font-size:10px; color:var(--ink-3); font-family:var(--mono); white-space:nowrap; }
+
+/* ALERT COL */
+.alert-col  { display:flex; flex-direction:column; overflow:hidden; background:var(--bg); }
+.alert-body { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; }
+.acrd { background:var(--surface); border:1px solid var(--border); border-left:3px solid; border-radius:0 12px 12px 0; padding:12px 14px; cursor:pointer; box-shadow:var(--sh-sm); transition:box-shadow .15s; }
+.acrd:hover { box-shadow:var(--sh-md); }
+.acrd.crit { border-left-color:var(--rose); }
+.acrd.warn { border-left-color:var(--amber); }
+.acrd.info { border-left-color:var(--blue); }
+.atop { display:flex; align-items:center; justify-content:space-between; margin-bottom:5px; }
+.atype { font-size:9px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; padding:2px 7px; border-radius:4px; }
+.crit .atype { background:var(--rose-light);  color:var(--rose); }
+.warn .atype { background:var(--amber-light); color:var(--amber); }
+.info .atype { background:var(--blue-light);  color:var(--blue); }
+.aage   { font-size:10px; color:var(--ink-3); font-family:var(--mono); }
+.amsg   { font-size:12px; color:var(--ink); line-height:1.5; margin-bottom:5px; }
+.aact   { font-size:11px; color:var(--teal); font-weight:500; }
+
+/* TIMELINE */
+.timeline { border-top:1px solid var(--border); background:var(--surface); padding:14px 20px 12px; flex-shrink:0; }
+.tl-head  { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.tl-title { font-size:12px; font-weight:600; color:var(--ink-2); text-transform:uppercase; letter-spacing:.07em; }
+.tl-sub   { font-size:11px; color:var(--ink-3); }
+.t-bars   { display:flex; gap:3px; align-items:flex-end; height:44px; }
+.tbar     { flex:1; border-radius:3px 3px 0 0; min-height:4px; cursor:pointer; transition:opacity .15s; position:relative; }
+.tbar:hover { opacity:.7; }
+.tnow     { position:absolute; top:-14px; left:50%; transform:translateX(-50%); font-family:var(--mono); font-size:8px; color:var(--teal); white-space:nowrap; }
+.t-lbls   { display:flex; justify-content:space-between; margin-top:5px; }
+.tlbl     { font-family:var(--mono); font-size:9px; color:var(--ink-3); }
+
+/* DOCTORS */
+.doc-body { flex:1; overflow-y:auto; padding:16px; background:var(--bg); }
+.doc-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+.dcard    { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; box-shadow:var(--sh-sm); transition:box-shadow .2s; }
+.dcard:hover { box-shadow:var(--sh-md); }
+.dhead    { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.dav      { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex-shrink:0; }
+.dname    { font-size:13px; font-weight:600; color:var(--ink); line-height:1.2; }
+.dspec    { font-size:11px; color:var(--ink-3); margin-top:1px; }
+.dtrack   { height:6px; background:var(--surface-3); border-radius:3px; overflow:hidden; margin-bottom:10px; }
+.dfill    { height:100%; border-radius:3px; transition:width .8s ease; }
+.dstats   { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.dsbox    { background:var(--surface-2); border-radius:8px; padding:7px; text-align:center; }
+.dsval    { font-size:16px; font-weight:700; color:var(--ink); line-height:1; }
+.dslbl    { font-size:9px; color:var(--ink-3); font-weight:600; text-transform:uppercase; letter-spacing:.06em; margin-top:2px; }
+
+/* TOOLTIP */
+.tip { position:fixed; background:var(--ink); border-radius:8px; padding:8px 12px; font-size:12px; color:#fff; pointer-events:none; opacity:0; transition:opacity .15s; z-index:9999; line-height:1.6; box-shadow:var(--sh-md); max-width:220px; }
+
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border-2); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <div class="logo-mark">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="3.5" fill="white"/>
+        <path d="M10 3V5.5M10 14.5V17M3 10H5.5M14.5 10H17" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M5.05 5.05L6.76 6.76M13.24 13.24L14.95 14.95M14.95 5.05L13.24 6.76M6.76 13.24L5.05 14.95" stroke="white" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-name">FlowSight</div>
+      <div class="logo-sub">by Medicena</div>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:20px;">
+    <div class="live-pill"><div class="live-dot"></div>LIVE</div>
+    <div style="text-align:center">
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="datestr" id="datestr">---</div>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="hosp-chip">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="4" width="11" height="8" rx="1.5" stroke="#94A3B8" stroke-width="1.2"/><path d="M4.5 12V9a2 2 0 014 0v3" stroke="#94A3B8" stroke-width="1.2"/><path d="M6.5 1v3M5 2.5h3" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/></svg>
+      XYZ Private Hospital · Cairo
+    </div>
+    <div class="view-toggle">
+      <button class="vtab active" onclick="switchView('flow',this)">Flow map</button>
+      <button class="vtab" onclick="switchView('doctors',this)">Doctors</button>
+    </div>
+  </div>
+</header>
+
+<div class="strip">
+  <div class="stat">
+    <div class="stat-lbl">In hospital</div>
+    <div class="stat-val">47<span class="stat-unit">pts</span></div>
+    <div class="stat-d d-bad">↑ 6 vs yesterday</div>
+    <div class="stat-bar" style="background:#FFE4E6"></div>
+  </div>
+  <div class="stat">
+    <div class="stat-lbl">Avg wait time</div>
+    <div class="stat-val">38<span class="stat-unit">min</span></div>
+    <div class="stat-d d-bad">↑ 12 min vs target</div>
+    <div class="stat-bar" style="background:#FEF3C7"></div>
+  </div>
+  <div class="stat">
+    <div class="stat-lbl">Bottleneck now</div>
+    <div class="stat-val" style="font-size:17px;padding-top:5px;color:var(--rose)">Doctor queue</div>
+    <div class="stat-d d-neu" style="margin-top:7px">22 min avg · stalled</div>
+    <div class="stat-bar" style="background:#FFE4E6"></div>
+  </div>
+  <div class="stat">
+    <div class="stat-lbl">Throughput</div>
+    <div class="stat-val">14<span class="stat-unit">/ hr</span></div>
+    <div class="stat-d d-bad">↓ 2 vs yesterday</div>
+    <div class="stat-bar" style="background:#FEF9C3"></div>
+  </div>
+  <div class="stat">
+    <div class="stat-lbl">Avg total visit</div>
+    <div class="stat-val">82<span class="stat-unit">min</span></div>
+    <div class="stat-d d-bad">↑ 17 min vs last week</div>
+    <div class="stat-bar" style="background:#FEF3C7"></div>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="page active" id="page-flow">
+    <div class="flowmap-wrap">
+      <div class="flowmap-grid">
+        <div class="flow-col">
+          <div class="col-head">
+            <div class="col-title">Patient stations — real-time</div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="legend">
+                <div class="leg-item"><div class="leg-dot" style="background:var(--teal)"></div>On target</div>
+                <div class="leg-item"><div class="leg-dot" style="background:var(--amber)"></div>Warning</div>
+                <div class="leg-item"><div class="leg-dot" style="background:var(--rose)"></div>Critical</div>
+              </div>
+              <button class="sim-btn" onclick="simulateTick()">↻ Simulate</button>
+            </div>
+          </div>
+          <div class="flow-body" id="stationList"></div>
+        </div>
+        <div class="alert-col">
+          <div class="col-head">
+            <div class="col-title">Live alerts</div>
+            <div style="font-size:11px;font-weight:600;color:var(--rose);font-family:var(--mono);">3 active</div>
+          </div>
+          <div class="alert-body" id="alertList"></div>
+        </div>
+      </div>
+      <div class="timeline">
+        <div class="tl-head">
+          <div class="tl-title">Hourly patient volume — today</div>
+          <div class="tl-sub">Peak: 11:00 – 13:00</div>
+        </div>
+        <div class="t-bars" id="tBars"></div>
+        <div class="t-lbls" id="tLbls"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="page-doctors">
+    <div class="col-head" style="flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border);">
+      <div class="col-title">Doctor load — now</div>
+      <div style="font-size:11px;color:var(--ink-3);font-family:var(--mono);">Auto-refreshes every 60s</div>
+    </div>
+    <div class="doc-body"><div class="doc-grid" id="docGrid"></div></div>
+  </div>
+
+</div>
+
+<div class="tip" id="tip"></div>
+
+<script>
+const ST=[
+  {id:'reg',name:'Registration / check-in',icon:'📋',ibg:'#EFF6FF',target:10,pts:[{id:'P-041',w:4,s:'ok'},{id:'P-042',w:7,s:'ok'},{id:'P-043',w:12,s:'warn'}],sp:[2,3,4,3,5,4,3,2,3,4,3,4]},
+  {id:'triage',name:'Triage',icon:'🩺',ibg:'#FFFBEB',target:15,pts:[{id:'P-037',w:8,s:'ok'},{id:'P-038',w:14,s:'warn'},{id:'P-039',w:19,s:'warn'},{id:'P-040',w:22,s:'warn'}],sp:[3,4,5,6,7,6,7,8,7,8,7,8]},
+  {id:'doctor',name:'Doctor queue',icon:'👨‍⚕️',ibg:'#FFF1F2',target:20,pts:[{id:'P-028',w:14,s:'ok'},{id:'P-029',w:22,s:'warn'},{id:'P-030',w:31,s:'crit'},{id:'P-031',w:38,s:'crit'},{id:'P-032',w:41,s:'crit'},{id:'P-033',w:44,s:'crit'},{id:'P-034',w:47,s:'crit'},{id:'P-035',w:52,s:'crit'},{id:'P-036',w:55,s:'crit'}],sp:[5,7,8,10,12,15,18,16,18,20,19,22]},
+  {id:'consult',name:'In consultation',icon:'💬',ibg:'#F0FDF4',target:30,pts:[{id:'P-021',w:12,s:'ok'},{id:'P-022',w:18,s:'ok'},{id:'P-023',w:24,s:'ok'},{id:'P-024',w:28,s:'warn'},{id:'P-025',w:33,s:'warn'},{id:'P-026',w:34,s:'warn'}],sp:[6,7,6,7,8,7,7,6,7,8,7,6]},
+  {id:'billing',name:'Billing / checkout',icon:'💳',ibg:'#F0F9FF',target:10,pts:[{id:'P-015',w:6,s:'ok'},{id:'P-016',w:8,s:'ok'},{id:'P-017',w:9,s:'ok'},{id:'P-018',w:14,s:'warn'},{id:'P-019',w:18,s:'warn'}],sp:[2,3,2,3,4,5,4,4,5,5,5,5]},
+];
+
+const AL=[
+  {l:'crit',type:'Bottleneck',msg:'Doctor queue at 9 patients. Avg wait 38 min — 18 over target.',act:'Suggest: route 3 pts to Dr. Nour (2 in queue)',age:'2 min ago'},
+  {l:'warn',type:'SLA breach',msg:'P-031 has waited 38 min in doctor queue. Approaching 45-min limit.',act:'Flag for charge nurse',age:'4 min ago'},
+  {l:'crit',type:'SLA breach',msg:'P-035 has waited 52 min — SLA breached. Intervention needed.',act:'Notify Dr. Karim + charge nurse immediately',age:'7 min ago'},
+  {l:'warn',type:'Volume',msg:'Walk-in rate 18/hr — 30% above forecast. Triage may saturate.',act:'Consider opening backup triage lane',age:'11 min ago'},
+  {l:'info',type:'Throughput',msg:'Discharge rate improved +2/hr since 11:30. Billing queue clearing.',act:'',age:'14 min ago'},
+  {l:'info',type:'Capacity',msg:'Dr. Nour has 2 patients — lowest current load.',act:'Available for overflow routing',age:'18 min ago'},
+];
+
+const DR=[
+  {n:'Dr. Salma Hassan',i:'SH',sp:'Internal medicine',q:4,avg:22,load:.88,s:'crit',ab:'#FFF1F2',ac:'#E11D48'},
+  {n:'Dr. Karim Farouk',i:'KF',sp:'Cardiology',q:3,avg:28,load:.72,s:'warn',ab:'#FFFBEB',ac:'#D97706'},
+  {n:'Dr. Nour El-Din',i:'NE',sp:'General practice',q:2,avg:18,load:.35,s:'ok',ab:'#F0FDF4',ac:'#16A34A'},
+  {n:'Dr. Faris Mansour',i:'FM',sp:'Orthopaedics',q:3,avg:24,load:.68,s:'warn',ab:'#FFFBEB',ac:'#D97706'},
+  {n:'Dr. Layla Samir',i:'LS',sp:'Paediatrics',q:1,avg:20,load:.28,s:'ok',ab:'#F0FDF4',ac:'#16A34A'},
+  {n:'Dr. Omar Zaki',i:'OZ',sp:'ENT',q:4,avg:16,load:.82,s:'crit',ab:'#FFF1F2',ac:'#E11D48'},
+  {n:'Dr. Hana Rashid',i:'HR',sp:'Dermatology',q:2,avg:15,load:.55,s:'warn',ab:'#FFFBEB',ac:'#D97706'},
+  {n:'Dr. Tarek Amin',i:'TA',sp:'Urology',q:0,avg:0,load:.10,s:'ok',ab:'#F0FDF4',ac:'#16A34A'},
+];
+
+const HR=[{h:'07',v:8},{h:'08',v:18},{h:'09',v:26},{h:'10',v:34},{h:'11',v:42},{h:'12',v:47},{h:'13',v:44},{h:'14',v:39},{h:'15',v:35},{h:'16',v:28},{h:'17',v:20},{h:'18',v:12}];
+
+const col=s=>s==='crit'?'var(--rose)':s==='warn'?'var(--amber)':'var(--teal)';
+const avg=pts=>pts.length?Math.round(pts.reduce((a,p)=>a+p.w,0)/pts.length):0;
+const sst=s=>{const a=avg(s.pts);return a>s.target*1.5?'crit':a>s.target?'warn':'ok';};
+
+function renderSt(){
+  document.getElementById('stationList').innerHTML=ST.map(s=>{
+    const st=sst(s),a=avg(s.pts),c=col(st);
+    const cb=st==='crit'?'var(--rose-light)':st==='warn'?'var(--amber-light)':'var(--teal-light)';
+    const cbr=st==='crit'?'rgba(225,29,72,.25)':st==='warn'?'rgba(217,119,6,.25)':'rgba(13,148,136,.25)';
+    const toks=s.pts.slice(0,8);const ov=s.pts.length-8;
+    return `<div class="scard ${st==='ok'?'':st}">
+      <div class="shead">
+        <div class="sicon" style="background:${s.ibg}">${s.icon}</div>
+        <div class="sname">${s.name}</div>
+        <div style="text-align:right"><div class="scnt" style="color:${c}">${s.pts.length}</div><div class="slbl">waiting</div></div>
+        <div class="avg-chip" style="background:${cb};color:${c};border-color:${cbr}">avg ${a}m</div>
+      </div>
+      <div class="qrow">
+        ${toks.map(p=>`<div class="tok-wrap"><div class="tok ${p.s}" onmouseenter="tip(event,'${p.id}','Wait: ${p.w} min')" onmouseleave="htip()">${p.id.split('-')[1]}</div><div class="tok-wait">${p.w}m</div></div>`).join('')}
+        ${ov>0?`<div class="ovflow">+${ov} more</div>`:''}
+        ${s.pts.length===0?`<div class="empty">No patients waiting</div>`:''}
+      </div>
+      <div class="spark-row">
+        <div class="spark-lbl">Last 60 min</div>
+        <canvas class="sp" id="sp-${s.id}" height="24"></canvas>
+        <div class="spark-tgt">target ${s.target}m</div>
+      </div>
+    </div>`;
+  }).join('');
+  ST.forEach(s=>{const c=document.getElementById(`sp-${s.id}`);if(!c)return;c.width=c.offsetWidth||200;drawSp(c,s.sp,s.target,sst(s));});
+}
+
+function drawSp(cv,data,target,st){
+  const ctx=cv.getContext('2d'),w=cv.width,h=cv.height,mx=Math.max(...data,target*1.6);
+  ctx.clearRect(0,0,w,h);
+  const ty=h-(target/mx)*h;
+  ctx.strokeStyle='rgba(15,23,42,.1)';ctx.lineWidth=.8;ctx.setLineDash([3,3]);
+  ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w,ty);ctx.stroke();ctx.setLineDash([]);
+  const step=w/(data.length-1);
+  ctx.beginPath();
+  data.forEach((v,i)=>{const x=i*step,y=h-(v/mx)*h;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+  ctx.strokeStyle=st==='crit'?'#E11D48':st==='warn'?'#D97706':'#0D9488';
+  ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.stroke();
+  const lx=(data.length-1)*step,ly=h-(data[data.length-1]/mx)*h;
+  ctx.beginPath();ctx.arc(lx,ly,3,0,Math.PI*2);
+  ctx.fillStyle=st==='crit'?'#E11D48':st==='warn'?'#D97706':'#0D9488';ctx.fill();
+}
+
+function renderAl(){
+  document.getElementById('alertList').innerHTML=AL.map(a=>`
+    <div class="acrd ${a.l}">
+      <div class="atop"><div class="atype">${a.type}</div><div class="aage">${a.age}</div></div>
+      <div class="amsg">${a.msg}</div>
+      ${a.act?`<div class="aact">→ ${a.act}</div>`:''}
+    </div>`).join('');
+}
+
+function renderTl(){
+  const mx=Math.max(...HR.map(h=>h.v)),cur=new Date().getHours();
+  document.getElementById('tBars').innerHTML=HR.map(h=>{
+    const pct=Math.round((h.v/mx)*100),isN=parseInt(h.h)===cur,isP=h.v>=40;
+    const c=isN?'#0D9488':isP?'#FECACA':'#CBD5E1';
+    return `<div class="tbar" style="height:${pct}%;background:${c}" onmouseenter="tip(event,'${h.h}:00','${h.v} patients')" onmouseleave="htip()">${isN?`<div class="tnow">now</div>`:''}</div>`;
+  }).join('');
+  document.getElementById('tLbls').innerHTML=HR.map(h=>`<div class="tlbl">${h.h}</div>`).join('');
+}
+
+function renderDr(){
+  document.getElementById('docGrid').innerHTML=DR.map(d=>{
+    const c=col(d.s),pct=Math.round(d.load*100);
+    return `<div class="dcard">
+      <div class="dhead">
+        <div class="dav" style="background:${d.ab};color:${d.ac}">${d.i}</div>
+        <div><div class="dname">${d.n}</div><div class="dspec">${d.sp}</div></div>
+      </div>
+      <div class="dtrack"><div class="dfill" style="width:${pct}%;background:${c}"></div></div>
+      <div class="dstats">
+        <div class="dsbox"><div class="dsval" style="color:${c}">${d.q}</div><div class="dslbl">Queue</div></div>
+        <div class="dsbox"><div class="dsval" style="color:${c}">${pct}%</div><div class="dslbl">Load</div></div>
+        <div class="dsbox"><div class="dsval">${d.avg>0?d.avg+'m':'—'}</div><div class="dslbl">Avg</div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function simulateTick(){
+  ST.forEach(s=>{
+    s.pts.forEach(p=>{p.w=Math.max(1,p.w+Math.floor(Math.random()*4)-1);const r=p.w/s.target;p.s=r>1.5?'crit':r>1?'warn':'ok';});
+    s.sp.push(avg(s.pts));if(s.sp.length>12)s.sp.shift();
+    if(Math.random()>.55&&s.pts.length<11)s.pts.push({id:`P-0${50+Math.floor(Math.random()*9)}`,w:1,s:'ok'});
+    else if(s.pts.length>1)s.pts.shift();
+  });
+  renderSt();
+}
+
+function updateClock(){
+  const n=new Date(),p=v=>String(v).padStart(2,'0');
+  document.getElementById('clock').textContent=`${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`;
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('datestr').textContent=`${days[n.getDay()]} ${n.getDate()} ${months[n.getMonth()]} ${n.getFullYear()}`;
+}
+
+function switchView(v,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.vtab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(`page-${v}`).classList.add('active');
+  btn.classList.add('active');
+}
+
+function tip(e,t,b){const el=document.getElementById('tip');el.innerHTML=`<strong>${t}</strong><br>${b}`;el.style.opacity='1';el.style.left=(e.clientX+14)+'px';el.style.top=(e.clientY-10)+'px';}
+function htip(){document.getElementById('tip').style.opacity='0';}
+document.addEventListener('mousemove',e=>{const el=document.getElementById('tip');if(el.style.opacity==='1'){el.style.left=(e.clientX+14)+'px';el.style.top=(e.clientY-10)+'px';}});
+
+renderSt();renderAl();renderTl();renderDr();
+updateClock();setInterval(updateClock,1000);setInterval(simulateTick,30000);
+</script>
+</body>
+</html>
